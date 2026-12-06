@@ -5,7 +5,7 @@
 
 set -e
 
-VERSION="26.11.15.4"
+VERSION="26.12.6.1"
 SRC="src/main/java"
 OUT="classes"
 JAR="PSkin2-${VERSION}.jar"
@@ -18,16 +18,20 @@ if [ ! -x "$JAVAC" ]; then
     exit 1
 fi
 
-# 构建 classpath
+# 构建 classpath（Windows javac 用 ';' 分隔，Linux 用 ':'，按平台自适应）
+SEP=":"
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) SEP=";" ;;
+esac
 CP=""
 for jar in "$LIBS_DIR"/*.jar; do
-    [ -f "$jar" ] && CP="$CP:$jar"
+    [ -f "$jar" ] && CP="$CP$SEP$jar"
 done
 # 如果有原始插件 jar，也加入 classpath（提供 gson 等依赖）
 for jar in *.jar; do
-    [ -f "$jar" ] && CP="$CP:$jar"
+    [ -f "$jar" ] && CP="$CP$SEP$jar"
 done
-CP="${CP#:}"
+CP="${CP#"$SEP"}"
 
 if [ -z "$CP" ]; then
     echo "错误: 未找到依赖 jar，请将 paper-api.jar 等放入 libs/ 目录"
@@ -54,7 +58,8 @@ for root, _, files in os.walk(classes):
     for fn in files:
         if fn.endswith('.class'):
             full = os.path.join(root, fn)
-            arcname = os.path.relpath(full, classes)
+            # Windows 下 relpath 产生反斜杠，必须规范化为 '/'，否则与原 jar 条目重复（zip 内新旧类并存）
+            arcname = os.path.relpath(full, classes).replace(os.sep, '/')
             with open(full, 'rb') as f:
                 entries[arcname] = f.read()
 with open('src/main/resources/plugin.yml', 'rb') as f:
