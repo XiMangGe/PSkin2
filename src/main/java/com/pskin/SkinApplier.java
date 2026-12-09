@@ -3,11 +3,14 @@ package com.pskin;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -24,6 +27,10 @@ public class SkinApplier {
     private final PSkinConfig config;
     private Method refreshPlayerMethod;
     private boolean refreshPlayerChecked;
+
+    // 基岩玩家未执行的延迟重应用任务（主线程访问）。新一次 apply / clear 时必须取消，
+    // 否则旧任务到点会把旧皮肤盖回来，或被 clear 掉之后又"复活"。
+    private final Map<UUID, BukkitTask> pendingReapply = new HashMap<>();
 
     // 反射缓存
     private Method getProfileMethod;
@@ -48,7 +55,13 @@ public class SkinApplier {
             // 延迟重应用一次，确保晚于 Geyser 的皮肤同步；0 = 关闭该防护。
             long delay = this.config.getBedrockReapplyDelayTicks();
             if (delay > 0L && this.config.isBedrockPlayer(player.getName())) {
-                Bukkit.getScheduler().runTaskLater((Plugin) this.plugin, () -> {
+                // 先取消上一次还没执行的延迟重应用，避免旧皮肤盖住刚应用的新皮肤
+                BukkitTask previous = this.pendingReapply.remove(player.getUniqueId());
+                if (previous != null) {
+                    previous.cancel();
+                }
+                BukkitTask task = Bukkit.getScheduler().runTaskLater((Plugin) this.plugin, () -> {
+                    this.pendingReapply.remove(player.getUniqueId());
                     if (player.isOnline()) {
                         this.applySkinNow(player, skinData);
                         if (this.config.isDebug()) {
@@ -56,6 +69,7 @@ public class SkinApplier {
                         }
                     }
                 }, delay);
+                this.pendingReapply.put(player.getUniqueId(), task);
             }
         });
     }
@@ -90,6 +104,11 @@ public class SkinApplier {
             return;
         }
         Bukkit.getScheduler().runTask((Plugin) this.plugin, () -> {
+            // 取消尚未执行的延迟重应用，否则 clear 之后 5 秒皮肤会被旧任务重新盖回来
+            BukkitTask pending = this.pendingReapply.remove(player.getUniqueId());
+            if (pending != null) {
+                pending.cancel();
+            }
             try {
                 if (!player.isOnline()) {
                     return;

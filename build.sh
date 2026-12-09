@@ -5,7 +5,7 @@
 
 set -e
 
-VERSION="26.12.6.1"
+VERSION="26.12.9.1"
 SRC="src/main/java"
 OUT="classes"
 JAR="PSkin2-${VERSION}.jar"

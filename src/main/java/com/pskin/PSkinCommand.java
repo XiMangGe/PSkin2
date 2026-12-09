@@ -392,7 +392,9 @@ TabCompleter {
         this.messages.send(sender, "skin-cleared", target);
         Player targetPlayer = Bukkit.getPlayerExact((String)target);
         if (targetPlayer != null && targetPlayer.isOnline()) {
-            this.resolveService.resolveAndApply(targetPlayer);
+            // 直接清空当前皮肤，不再重新解析：否则远程源会按名字立刻把皮肤查回来
+            //（离线服撞正版账号时，clear 形同无效）
+            this.skinApplier.clearSkin(targetPlayer);
             this.messages.send(sender, "skin-cleared-reapply", new Object[0]);
         }
     }
@@ -407,6 +409,10 @@ TabCompleter {
         }
         String name = player.getName();
         this.messages.send((CommandSender)player, "updating", new Object[0]);
+        // update 之后会覆盖缓存：先记住原状态，解析失败时恢复，
+        // 避免网络故障时把手动设置（manual）的皮肤永久删掉
+        boolean wasManual = this.skinCache.isManual(name);
+        SkinData previousSkin = this.skinCache.get(name);
         String lock = this.sourceLockManager.get(name);
         // 来源锁定为 web / offline 时没有远程皮肤可查，按锁定语义处理，
         // 否则 resolveSkin 找不到同名 provider 会误报"未找到皮肤"
@@ -447,6 +453,9 @@ TabCompleter {
                 this.skinApplier.applySkin(player, result.getSkinData());
                 this.messages.send((CommandSender)player, "update-success", result.getSource());
             } else {
+                if (previousSkin != null) {
+                    this.skinCache.put(name, previousSkin, wasManual);
+                }
                 this.sendFetchError((CommandSender)player, (SkinFetchResult)result, lookupName);
             }
         }));

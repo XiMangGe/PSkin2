@@ -17,13 +17,16 @@ import com.pskin.SkinProvider;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public class SkinProviderManager {
-    private final List<SkinProvider> providers = new ArrayList<SkinProvider>();
+    // CopyOnWriteArrayList：/pskin reload 会 clear + 重建，而解析线程同时在遍历，
+    // 普通 ArrayList 会抛 ConcurrentModificationException 把玩家解析误判成网络错误
+    private final List<SkinProvider> providers = new CopyOnWriteArrayList<SkinProvider>();
     private final PSkinConfig config;
     private final JavaPlugin plugin;
     private final MineskinResigner mineskinResigner;

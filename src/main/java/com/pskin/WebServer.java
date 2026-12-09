@@ -496,7 +496,7 @@ public class WebServer {
         String finalName = name;
         CompletableFuture future = new CompletableFuture();
         Bukkit.getScheduler().runTask((Plugin)this.plugin, () -> {
-            Player p = Bukkit.getPlayerExact((String)finalName);
+            Player p = WebServer.findOnlinePlayerIgnoreCase(finalName);
             if (p != null && p.isOnline()) {
                 this.skinApplier.applySkin(p, finalSkin);
                 this.messages.send((CommandSender)p, "web-skin-applied", new Object[0]);
@@ -1079,8 +1079,23 @@ public class WebServer {
         this.sendJson(ex, code, resp.toString());
     }
 
-    private static String htmlEscape(String s) {
-        if (s == null) {
+    private static Player findOnlinePlayerIgnoreCase(String name) {
+        if (name == null) {
+            return null;
+        }
+        Player exact = Bukkit.getPlayerExact(name);
+        if (exact != null) {
+            return exact;
+        }
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            if (online.getName().equalsIgnoreCase(name)) {
+                return online;
+            }
+        }
+        return null;
+    }
+
+    private static String htmlEscape(String s) {        if (s == null) {
             return "";
         }
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");

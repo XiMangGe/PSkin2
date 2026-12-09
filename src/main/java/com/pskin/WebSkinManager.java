@@ -17,9 +17,11 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.CopyOption;
 import java.nio.file.Files;
 import java.nio.file.OpenOption;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -252,7 +254,7 @@ public class WebSkinManager {
         return entry != null && entry.value != null;
     }
 
-    public void put(String username, SkinData skinData, byte[] pngBytes, String model) {
+    public synchronized void put(String username, SkinData skinData, byte[] pngBytes, String model) {
         String key = username.toLowerCase();
         if (this.db != null) {
             WebEntry entry = new WebEntry();
@@ -270,16 +272,22 @@ public class WebSkinManager {
         entry.model = model == null ? "classic" : model;
         entry.timestamp = System.currentTimeMillis();
         this.skins.put(key, entry);
-        this.save();
+        // 先落图片再写 JSON：避免出现"记录已存在但图片缺失/半截图"的不一致
         if (pngBytes != null) {
             try {
                 File img = new File(this.skinDir, key + ".png");
-                Files.write(img.toPath(), pngBytes, new OpenOption[0]);
-            }
-            catch (Exception e) {
-                this.plugin.getLogger().warning("\u4fdd\u5b58\u76ae\u80a4\u56fe\u7247\u5931\u8d25: " + e.getMessage());
+                File tmp = new File(this.skinDir, key + ".png.tmp");
+                Files.write(tmp.toPath(), pngBytes, new OpenOption[0]);
+                try {
+                    Files.move(tmp.toPath(), img.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } catch (AtomicMoveNotSupportedException e) {
+                    Files.move(tmp.toPath(), img.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                }
+            } catch (Exception e) {
+                this.plugin.getLogger().warning("保存皮肤图片失败: " + e.getMessage());
             }
         }
+        this.save();
     }
 
     public boolean remove(String username) {

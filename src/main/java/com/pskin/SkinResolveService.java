@@ -344,14 +344,6 @@ public class SkinResolveService {
         });
     }
 
-    public void resolveAndApplyFresh(Player player) {
-        if (player == null) {
-            return;
-        }
-        this.skinCache.invalidate(player.getName());
-        this.resolveAndApply(player);
-    }
-
     public static enum ApplyType {
         SKIN,
         ALL;
